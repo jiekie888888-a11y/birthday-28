@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#262138" />
+  <meta name="description" content="✨ 致28岁的你 · 吹灭星光蜡烛、戳破祝福气球、翻开回忆胶片与专属礼物 · I'm here, always" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="✨ 祝我的公主 · 28岁生日快乐 ✨" />
+  <meta property="og:description" content="今晚的星河与晚风，都只为你一人温柔闪烁 · 亲启你的28岁生日童话" />
+  <meta property="og:image" content="./images/ip_sleep.jpg" />
+  <link rel="icon" href="./images/ip_watch.jpg" />
   <title>✨ 祝我的公主 · 28岁生日快乐 ✨</title>
   <!-- 优雅手绘童话中文字体（带无阻塞 swap 与系统字体兜底，确保微信端秒开） -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1630,16 +1636,23 @@
   <!-- 顶部红白复古格纹眉边 -->
   <div class="top-gingham-trim" aria-hidden="true"></div>
 
-  <!-- 右上角：旋转八音盒按钮 -->
+  <!-- 背景音乐：权志龙 G-DRAGON《TAKE ME》（将音频放入 ./music/take_me.mp3 或 take_me.m4a 即可自动生效） -->
+  <audio id="bgmAudio" loop preload="auto" playsinline webkit-playsinline>
+    <source src="./music/take_me.mp3" type="audio/mpeg" />
+    <source src="./music/take_me.m4a" type="audio/mp4" />
+    <source src="./music/take_me.ogg" type="audio/ogg" />
+  </audio>
+
+  <!-- 右上角：旋转黑胶唱片音乐按钮（TAKE ME - G-DRAGON） -->
   <div class="music-fab-wrap">
-    <button id="musicBtn" class="music-btn" type="button" aria-label="播放或暂停生日八音盒音乐">
+    <button id="musicBtn" class="music-btn" type="button" aria-label="播放或暂停背景音乐 TAKE ME">
       <div class="music-disc">♫</div>
       <div class="music-notes" aria-hidden="true">
         <span>♪</span>
         <span>✦</span>
       </div>
     </button>
-    <div id="musicHint" class="music-hint">点我放八音盒 ♪</div>
+    <div id="musicHint" class="music-hint">♪ TAKE ME · G-DRAGON</div>
   </div>
 
   <!-- 右下角：悬浮圆形星星人贴纸 -->
@@ -2402,23 +2415,113 @@
 
       const musicBtn = document.getElementById('musicBtn');
       const musicHint = document.getElementById('musicHint');
+      const bgmAudio = document.getElementById('bgmAudio');
+      let useFallbackBox = false;
+      let userPaused = false;
+      let hintTimer = null;
 
-      musicBtn.addEventListener('click', () => {
-        musicHint.classList.add('hidden');
-        if (musicPlaying) {
-          musicPlaying = false;
-          clearTimeout(musicTimer);
-          musicBtn.classList.remove('playing');
+      function showMusicToast(text, duration = 4200) {
+        musicHint.textContent = text;
+        musicHint.classList.remove('hidden');
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => musicHint.classList.add('hidden'), duration);
+      }
+
+      // 检测所有本地音源是否均加载失败（未放入音频文件时平滑降级为内置八音盒）
+      const bgmSources = bgmAudio.querySelectorAll('source');
+      let failedSourceCount = 0;
+      bgmSources.forEach((srcEl) => {
+        srcEl.addEventListener('error', () => {
+          failedSourceCount++;
+          if (failedSourceCount >= bgmSources.length) {
+            useFallbackBox = true;
+          }
+        });
+      });
+
+      function startFallbackMusicBox() {
+        ensureAudioCtx();
+        musicPlaying = true;
+        musicBtn.classList.add('playing');
+        clearTimeout(musicTimer);
+        scheduleNextMusicNote();
+        showMusicToast('请放入 music/take_me.mp3（暂用八音盒 ♪）', 5200);
+      }
+
+      function startBgm(fromAuto = false) {
+        if (musicPlaying) return;
+        if (useFallbackBox) {
+          if (!fromAuto) startFallbackMusicBox();
+          return;
+        }
+        bgmAudio.volume = 0.72;
+        const playPromise = bgmAudio.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              musicPlaying = true;
+              musicBtn.classList.add('playing');
+              showMusicToast('正在播放：TAKE ME - G-DRAGON ♪', 4000);
+            })
+            .catch((err) => {
+              // 若因缺少音频文件失败则降级到八音盒；若仅是浏览器拦截自动播放则等待首次触碰解锁
+              if (err && err.name === 'NotSupportedError') {
+                useFallbackBox = true;
+                if (!fromAuto) startFallbackMusicBox();
+              } else if (!fromAuto) {
+                if (bgmAudio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+                  useFallbackBox = true;
+                  startFallbackMusicBox();
+                } else {
+                  showMusicToast('再轻点一次播放 TAKE ME ♪', 3600);
+                }
+              }
+            });
         } else {
-          ensureAudioCtx();
           musicPlaying = true;
           musicBtn.classList.add('playing');
-          scheduleNextMusicNote();
+          showMusicToast('正在播放：TAKE ME - G-DRAGON ♪', 4000);
+        }
+      }
+
+      function pauseBgm() {
+        musicPlaying = false;
+        musicBtn.classList.remove('playing');
+        clearTimeout(musicTimer);
+        try {
+          bgmAudio.pause();
+        } catch (e) {}
+      }
+
+      musicBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (musicPlaying) {
+          userPaused = true;
+          pauseBgm();
+          showMusicToast('已暂停播放 ♪', 2200);
+        } else {
+          userPaused = false;
+          startBgm(false);
         }
       });
 
-      // 6 秒后自动淡出右上角提示文字，保持界面清爽
-      setTimeout(() => musicHint.classList.add('hidden'), 6500);
+      // 微信内置浏览器自动播放支持（WeixinJSBridgeReady）
+      document.addEventListener('WeixinJSBridgeReady', () => {
+        if (!userPaused && !musicPlaying) startBgm(true);
+      }, false);
+
+      // 手机端首次轻触页面自动解锁播放《TAKE ME》（避免打扰手动暂停操作）
+      function unlockBgmOnFirstTouch(e) {
+        if (e.target && e.target.closest && e.target.closest('#musicBtn')) return;
+        if (!userPaused && !musicPlaying && !useFallbackBox) {
+          startBgm(true);
+        }
+      }
+      document.addEventListener('touchstart', unlockBgmOnFirstTouch, { once: true, passive: true });
+      document.addEventListener('click', unlockBgmOnFirstTouch, { once: true });
+
+      // 首次进入 6.5 秒后自动淡出右上角提示文字
+      hintTimer = setTimeout(() => musicHint.classList.add('hidden'), 6500);
 
       /* =========================================================================
        * 4. 右下角悬浮星星人贴纸互动
