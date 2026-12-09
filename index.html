@@ -1636,12 +1636,8 @@
   <!-- 顶部红白复古格纹眉边 -->
   <div class="top-gingham-trim" aria-hidden="true"></div>
 
-  <!-- 背景音乐：权志龙 G-DRAGON《TAKE ME》（将音频放入 ./music/take_me.mp3 或 take_me.m4a 即可自动生效） -->
-  <audio id="bgmAudio" loop preload="auto" playsinline webkit-playsinline>
-    <source src="./music/take_me.mp3" type="audio/mpeg" />
-    <source src="./music/take_me.m4a" type="audio/mp4" />
-    <source src="./music/take_me.ogg" type="audio/ogg" />
-  </audio>
+  <!-- 背景音乐：权志龙 G-DRAGON《TAKE ME》 -->
+  <audio id="bgmAudio" src="./music/take_me.mp3" loop autoplay preload="auto" playsinline webkit-playsinline></audio>
 
   <!-- 右上角：旋转黑胶唱片音乐按钮（TAKE ME - G-DRAGON） -->
   <div class="music-fab-wrap">
@@ -1652,7 +1648,7 @@
         <span>✦</span>
       </div>
     </button>
-    <div id="musicHint" class="music-hint">♪ TAKE ME · G-DRAGON</div>
+    <div id="musicHint" class="music-hint">点任意处播放 TAKE ME ♪</div>
   </div>
 
   <!-- 右下角：悬浮圆形星星人贴纸 -->
@@ -2424,28 +2420,36 @@
         musicHint.textContent = text;
         musicHint.classList.remove('hidden');
         clearTimeout(hintTimer);
-        hintTimer = setTimeout(() => musicHint.classList.add('hidden'), duration);
+        if (duration > 0) {
+          hintTimer = setTimeout(() => musicHint.classList.add('hidden'), duration);
+        }
       }
 
-      // 检测所有本地音源是否均加载失败（未放入音频文件时平滑降级为内置八音盒）
-      const bgmSources = bgmAudio.querySelectorAll('source');
-      let failedSourceCount = 0;
-      bgmSources.forEach((srcEl) => {
-        srcEl.addEventListener('error', () => {
-          failedSourceCount++;
-          if (failedSourceCount >= bgmSources.length) {
-            useFallbackBox = true;
-          }
-        });
+      function removeUnlockListeners() {
+        document.removeEventListener('touchstart', unlockBgmOnInteract);
+        document.removeEventListener('pointerdown', unlockBgmOnInteract);
+        document.removeEventListener('click', unlockBgmOnInteract);
+      }
+
+      bgmAudio.addEventListener('error', () => {
+        useFallbackBox = true;
       });
+
+      function onBgmStarted() {
+        musicPlaying = true;
+        musicBtn.classList.add('playing');
+        removeUnlockListeners();
+        showMusicToast('♪ 正在播放：TAKE ME - G-DRAGON', 4000);
+      }
 
       function startFallbackMusicBox() {
         ensureAudioCtx();
         musicPlaying = true;
         musicBtn.classList.add('playing');
+        removeUnlockListeners();
         clearTimeout(musicTimer);
         scheduleNextMusicNote();
-        showMusicToast('请放入 music/take_me.mp3（暂用八音盒 ♪）', 5200);
+        showMusicToast('正在播放：生日八音盒 ♪', 4000);
       }
 
       function startBgm(fromAuto = false) {
@@ -2459,12 +2463,9 @@
         if (playPromise && typeof playPromise.then === 'function') {
           playPromise
             .then(() => {
-              musicPlaying = true;
-              musicBtn.classList.add('playing');
-              showMusicToast('正在播放：TAKE ME - G-DRAGON ♪', 4000);
+              onBgmStarted();
             })
             .catch((err) => {
-              // 若因缺少音频文件失败则降级到八音盒；若仅是浏览器拦截自动播放则等待首次触碰解锁
               if (err && err.name === 'NotSupportedError') {
                 useFallbackBox = true;
                 if (!fromAuto) startFallbackMusicBox();
@@ -2473,14 +2474,12 @@
                   useFallbackBox = true;
                   startFallbackMusicBox();
                 } else {
-                  showMusicToast('再轻点一次播放 TAKE ME ♪', 3600);
+                  showMusicToast('再轻点一次播放 TAKE ME ♪', 0);
                 }
               }
             });
         } else {
-          musicPlaying = true;
-          musicBtn.classList.add('playing');
-          showMusicToast('正在播放：TAKE ME - G-DRAGON ♪', 4000);
+          onBgmStarted();
         }
       }
 
@@ -2497,6 +2496,7 @@
         e.stopPropagation();
         if (musicPlaying) {
           userPaused = true;
+          removeUnlockListeners();
           pauseBgm();
           showMusicToast('已暂停播放 ♪', 2200);
         } else {
@@ -2505,23 +2505,24 @@
         }
       });
 
+      // 页面打开后立刻尝试自动播放（微信内置浏览器 / 允许自动播放的环境直接响起）
+      startBgm(true);
+
       // 微信内置浏览器自动播放支持（WeixinJSBridgeReady）
       document.addEventListener('WeixinJSBridgeReady', () => {
         if (!userPaused && !musicPlaying) startBgm(true);
       }, false);
 
-      // 手机端首次轻触页面自动解锁播放《TAKE ME》（避免打扰手动暂停操作）
-      function unlockBgmOnFirstTouch(e) {
+      // 若浏览器拦截无交互自动播放，则在用户任意触碰/点击时持续尝试解锁，直到真正响起为止
+      function unlockBgmOnInteract(e) {
         if (e.target && e.target.closest && e.target.closest('#musicBtn')) return;
-        if (!userPaused && !musicPlaying && !useFallbackBox) {
-          startBgm(true);
+        if (!userPaused && !musicPlaying) {
+          startBgm(false);
         }
       }
-      document.addEventListener('touchstart', unlockBgmOnFirstTouch, { once: true, passive: true });
-      document.addEventListener('click', unlockBgmOnFirstTouch, { once: true });
-
-      // 首次进入 6.5 秒后自动淡出右上角提示文字
-      hintTimer = setTimeout(() => musicHint.classList.add('hidden'), 6500);
+      document.addEventListener('touchstart', unlockBgmOnInteract, { passive: true });
+      document.addEventListener('pointerdown', unlockBgmOnInteract, { passive: true });
+      document.addEventListener('click', unlockBgmOnInteract);
 
       /* =========================================================================
        * 4. 右下角悬浮星星人贴纸互动
